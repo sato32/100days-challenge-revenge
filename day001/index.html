@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>どれかな？クイズ</title>
-<meta name="claude:search" content="2歳ごろの子供と親がいっしょに遊ぶ、4つの絵から選ぶ絵合わせクイズ。「わんわんは どれ？」などの問題を親が読み、子供が大きな絵をタッチする。全5問、正解音つき。黄色い背景に白い大きなボタンの明るい画面。">
+<meta name="claude:search" content="2歳ごろの子供と親がいっしょに遊ぶ、4つの絵から選ぶ絵合わせクイズ。「わんわんは どれ？」などの問題を親が読み、子供が大きな絵をタッチする。50問の中から毎回5問がランダムに出る。正解音つき。黄色い背景に白い大きなボタンの明るい画面。">
 <style>
   :root { color-scheme: light; }
   * { box-sizing: border-box; }
@@ -29,9 +29,10 @@
   }
   h1 {
     margin: 8px 0 0;
-    font-size: clamp(28px, 9vw, 48px);
+    font-size: clamp(28px, min(9vw, 9vh), 48px);
     line-height: 1.3;
     text-align: center;
+    word-break: keep-all; /* 言葉の途中で改行しない */
   }
   #choices {
     display: grid;
@@ -96,19 +97,70 @@
 <script>
   // ===== 問題 =====
   // question：問題の文 / choices：4つの絵 / answer：正解の絵
-  const quizzes = [
-    { question: "わんわんは どれ？",     choices: ["🐶", "🐱", "🦁", "🦓"], answer: "🐶" },
-    { question: "ばななは どれ？",       choices: ["🍎", "🍇", "🍌", "🍓"], answer: "🍌" },
-    { question: "ぶーぶーは どれ？",     choices: ["🚲", "🚗", "✈️", "🚢"], answer: "🚗" },
-    { question: "ぞうさんは どれ？",     choices: ["🐰", "🐷", "🐸", "🐘"], answer: "🐘" },
-    { question: "りんごは どれ？",       choices: ["🍎", "🍌", "🍇", "🍊"], answer: "🍎" },
+  const allQuizzes = [
+    // どうぶつ・いきもの
+    { question: "わんわんは どれ？", choices: ["🐶", "🐱", "🦁", "🦓"], answer: "🐶" },
+    { question: "にゃんにゃんは どれ？", choices: ["🐸", "🐱", "🐘", "🐧"], answer: "🐱" },
+    { question: "ぞうさんは どれ？", choices: ["🐰", "🐷", "🐸", "🐘"], answer: "🐘" },
+    { question: "うさぎさんは どれ？", choices: ["🐮", "🐢", "🐰", "🐵"], answer: "🐰" },
+    { question: "ぶたさんは どれ？", choices: ["🐷", "🐼", "🦒", "🐟"], answer: "🐷" },
+    { question: "かえるさんは どれ？", choices: ["🐥", "🐸", "🐻", "🐰"], answer: "🐸" },
+    { question: "らいおんさんは どれ？", choices: ["🐧", "🐮", "🦁", "🐢"], answer: "🦁" },
+    { question: "くまさんは どれ？", choices: ["🐙", "🐰", "🦓", "🐻"], answer: "🐻" },
+    { question: "ぱんださんは どれ？", choices: ["🐼", "🐵", "🐥", "🦁"], answer: "🐼" },
+    { question: "おさるさんは どれ？", choices: ["🐟", "🐵", "🐘", "🐷"], answer: "🐵" },
+    { question: "きりんさんは どれ？", choices: ["🐱", "🐸", "🦒", "🐼"], answer: "🦒" },
+    { question: "うしさんは どれ？", choices: ["🐧", "🦁", "🐰", "🐮"], answer: "🐮" },
+    { question: "ひよこさんは どれ？", choices: ["🐥", "🐘", "🐶", "🐢"], answer: "🐥" },
+    { question: "ぺんぎんさんは どれ？", choices: ["🦒", "🐧", "🐷", "🦋"], answer: "🐧" },
+    { question: "おさかなは どれ？", choices: ["🐵", "🐶", "🐟", "🐥"], answer: "🐟" },
+    { question: "かめさんは どれ？", choices: ["🐱", "🐼", "🐙", "🐢"], answer: "🐢" },
+    { question: "ちょうちょは どれ？", choices: ["🦋", "🐮", "🐟", "🐻"], answer: "🦋" },
+    { question: "たこさんは どれ？", choices: ["🐘", "🐙", "🐥", "🐶"], answer: "🐙" },
+    // たべもの・のみもの
+    { question: "ばななは どれ？", choices: ["🍎", "🍇", "🍌", "🍓"], answer: "🍌" },
+    { question: "りんごは どれ？", choices: ["🍎", "🍌", "🍇", "🍊"], answer: "🍎" },
+    { question: "いちごは どれ？", choices: ["🍞", "🍓", "🍌", "🥚"], answer: "🍓" },
+    { question: "ぶどうは どれ？", choices: ["🍊", "🥕", "🍇", "🍙"], answer: "🍇" },
+    { question: "みかんは どれ？", choices: ["🍓", "🥛", "🍌", "🍊"], answer: "🍊" },
+    { question: "すいかは どれ？", choices: ["🍉", "🍞", "🍇", "🍌"], answer: "🍉" },
+    { question: "ももは どれ？", choices: ["🥕", "🍑", "🍇", "🍙"], answer: "🍑" },
+    { question: "にんじんは どれ？", choices: ["🍎", "🥚", "🥕", "🍰"], answer: "🥕" },
+    { question: "とまとは どれ？", choices: ["🍌", "🍞", "🥛", "🍅"], answer: "🍅" },
+    { question: "ぱんは どれ？", choices: ["🍞", "🍓", "🥕", "🍦"], answer: "🍞" },
+    { question: "おにぎりは どれ？", choices: ["🍊", "🍙", "🍰", "🍇"], answer: "🍙" },
+    { question: "たまごは どれ？", choices: ["🍓", "🥕", "🥚", "🍌"], answer: "🥚" },
+    { question: "あいすは どれ？", choices: ["🍅", "🍙", "🍞", "🍦"], answer: "🍦" },
+    { question: "けーきは どれ？", choices: ["🍰", "🍌", "🥕", "🥚"], answer: "🍰" },
+    { question: "ぎゅうにゅうは どれ？", choices: ["🍎", "🥛", "🍞", "🍉"], answer: "🥛" },
+    // のりもの
+    { question: "ぶーぶーは どれ？", choices: ["🚲", "🚗", "✈️", "🚢"], answer: "🚗" },
+    { question: "でんしゃは どれ？", choices: ["🚗", "✈️", "🚃", "🚲"], answer: "🚃" },
+    { question: "ばすは どれ？", choices: ["🚢", "🚲", "🚑", "🚌"], answer: "🚌" },
+    { question: "しょうぼうしゃは どれ？", choices: ["🚒", "🚲", "✈️", "🚌"], answer: "🚒" },
+    { question: "きゅうきゅうしゃは どれ？", choices: ["🚃", "🚑", "🚢", "🚒"], answer: "🚑" },
+    { question: "ひこうきは どれ？", choices: ["🚌", "🚗", "✈️", "🚃"], answer: "✈️" },
+    { question: "おふねは どれ？", choices: ["🚒", "🚲", "🚗", "🚢"], answer: "🚢" },
+    { question: "じてんしゃは どれ？", choices: ["🚲", "🚃", "🚌", "✈️"], answer: "🚲" },
+    // そら・みのまわり・からだ
+    { question: "おひさまは どれ？", choices: ["🌙", "☀️", "🌷", "☔"], answer: "☀️" },
+    { question: "おつきさまは どれ？", choices: ["🌷", "☔", "🌙", "🚗"], answer: "🌙" },
+    { question: "おほしさまは どれ？", choices: ["👟", "🌙", "🧢", "⭐"], answer: "⭐" },
+    { question: "おはなは どれ？", choices: ["🌷", "⭐", "👟", "🍞"], answer: "🌷" },
+    { question: "かさは どれ？", choices: ["🧢", "☔", "⭐", "🍌"], answer: "☔" },
+    { question: "くつは どれ？", choices: ["☔", "🌷", "👟", "🚗"], answer: "👟" },
+    { question: "ぼうしは どれ？", choices: ["👟", "🍎", "🌙", "🧢"], answer: "🧢" },
+    { question: "おめめは どれ？", choices: ["👀", "✋", "🌷", "👟"], answer: "👀" },
+    { question: "おてては どれ？", choices: ["⭐", "✋", "👀", "🧢"], answer: "✋" },
   ];
+  const quizCount = 5; // 1回に出す問題の数
 
   const questionEl = document.getElementById("question");
   const choicesEl = document.getElementById("choices");
   const messageEl = document.getElementById("message");
   const finishEl = document.getElementById("finish");
 
+  let quizzes = [];     // 今回出す問題（全問題から選んだ5問）
   let current = 0;      // いま何問目か（0が1問目）
   let answered = false; // 正解したあと、次の問題に進むまで true
 
@@ -151,6 +203,24 @@
   const retrySound = [{ pitch: 262, at: 0, length: 0.18 }];
 
   // ===== クイズ =====
+  // 全問題をまぜて、先頭から5問を取り出す（同じ問題は重ならない）
+  function pickQuizzes() {
+    const mixed = [...allQuizzes]; // 元の並びをこわさないようにコピーする
+    for (let i = mixed.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1)); // 0〜i のどれか
+      [mixed[i], mixed[j]] = [mixed[j], mixed[i]];   // i番目とj番目を入れかえる
+    }
+    return mixed.slice(0, quizCount);
+  }
+
+  // 新しい5問を選んで、1問目から始める
+  function startGame() {
+    quizzes = pickQuizzes();
+    current = 0;
+    showFinish(false);
+    showQuiz();
+  }
+
   function showQuiz() {
     const quiz = quizzes[current];
     answered = false;
@@ -198,13 +268,9 @@
     messageEl.hidden = isFinished;
   }
 
-  document.getElementById("again").addEventListener("click", () => {
-    current = 0;
-    showFinish(false);
-    showQuiz();
-  });
+  document.getElementById("again").addEventListener("click", startGame);
 
-  showQuiz();
+  startGame();
 </script>
 </body>
 </html>
