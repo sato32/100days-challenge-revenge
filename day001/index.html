@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>どれかな？クイズ</title>
+<meta name="claude:search" content="2歳ごろの子供と親がいっしょに遊ぶ、4つの絵から選ぶ絵合わせクイズ。「わんわんは どれ？」などの問題を親が読み、子供が大きな絵をタッチする。全5問、正解音つき。黄色い背景に白い大きなボタンの明るい画面。">
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: #ffd84d;
+    color: #3b2a1a;
+    font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", sans-serif;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  /* 画面全体を「問題・絵・メッセージ」の3段に分ける */
+  main {
+    height: 100%;
+    max-width: 560px;
+    margin: 0 auto;
+    padding: 16px;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) 64px;
+    gap: 14px;
+  }
+  h1 {
+    margin: 8px 0 0;
+    font-size: clamp(28px, 9vw, 48px);
+    line-height: 1.3;
+    text-align: center;
+  }
+  #choices {
+    display: grid;
+    grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+  button {
+    border: 0;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    touch-action: manipulation; /* 連打しても画面が拡大しないようにする */
+    -webkit-tap-highlight-color: transparent;
+  }
+  button:focus-visible { outline: 5px solid #1769aa; }
+  #choices button {
+    padding: 0;
+    border-radius: 32px;
+    background: #fff;
+    box-shadow: 0 6px 0 #e0a800;
+    font-size: min(28vw, 17vh, 150px);
+    line-height: 1;
+  }
+  #choices button.correct { background: #ffb3b8; box-shadow: 0 6px 0 #d9485a; }
+  #message {
+    margin: 0;
+    align-self: center;
+    text-align: center;
+    font-size: 32px;
+    font-weight: bold;
+  }
+  #finish {
+    grid-row: 1 / -1;
+    align-self: center;
+    text-align: center;
+  }
+  #finish p { margin: 0; font-size: 110px; line-height: 1.2; }
+  #again {
+    margin-top: 32px;
+    padding: 18px 36px;
+    border-radius: 999px;
+    background: #c92f45;
+    color: #fff;
+    font-size: 26px;
+    font-weight: bold;
+  }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="question"></h1>
+  <div id="choices"></div>
+  <p id="message" role="status"></p>
+  <div id="finish" hidden>
+    <p aria-hidden="true">🎉</p>
+    <h1>よくできました！</h1>
+    <button id="again">もういっかい</button>
+  </div>
+</main>
+
+<script>
+  // ===== 問題 =====
+  // question：問題の文 / choices：4つの絵 / answer：正解の絵
+  const quizzes = [
+    { question: "わんわんは どれ？",     choices: ["🐶", "🐱", "🦁", "🦓"], answer: "🐶" },
+    { question: "ばななは どれ？",       choices: ["🍎", "🍇", "🍌", "🍓"], answer: "🍌" },
+    { question: "ぶーぶーは どれ？",     choices: ["🚲", "🚗", "✈️", "🚢"], answer: "🚗" },
+    { question: "ぞうさんは どれ？",     choices: ["🐰", "🐷", "🐸", "🐘"], answer: "🐘" },
+    { question: "りんごは どれ？",       choices: ["🍎", "🍌", "🍇", "🍊"], answer: "🍎" },
+  ];
+
+  const questionEl = document.getElementById("question");
+  const choicesEl = document.getElementById("choices");
+  const messageEl = document.getElementById("message");
+  const finishEl = document.getElementById("finish");
+
+  let current = 0;      // いま何問目か（0が1問目）
+  let answered = false; // 正解したあと、次の問題に進むまで true
+
+  // ===== 音 =====
+  // 音のファイルは使わず、ブラウザに高さと長さを伝えて鳴らす
+  let audio = null;
+
+  function playSound(notes) {
+    try {
+      // スマホは「タッチされたとき」しか音を出せないので、ここで準備する
+      if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+      if (audio.state !== "running") audio.resume().catch(() => {});
+
+      notes.forEach((note) => {
+        const start = audio.currentTime + 0.05 + note.at;
+        const end = start + note.length;
+        const sound = audio.createOscillator();
+        const volume = audio.createGain();
+        sound.type = "triangle";
+        sound.frequency.value = note.pitch;
+        volume.gain.setValueAtTime(0, start);
+        volume.gain.linearRampToValueAtTime(0.25, start + 0.02);
+        volume.gain.linearRampToValueAtTime(0, end); // だんだん小さくする
+        sound.connect(volume).connect(audio.destination);
+        sound.start(start);
+        sound.stop(end);
+      });
+    } catch (error) {
+      // 音が出せなくても、クイズは続けられるようにする
+      console.warn("音を鳴らせませんでした", error);
+    }
+  }
+
+  // ピンポーン♪
+  const correctSound = [
+    { pitch: 1047, at: 0, length: 0.25 },
+    { pitch: 784, at: 0.2, length: 0.6 },
+  ];
+  // ぽこっ（こわくない、低く短い音）
+  const retrySound = [{ pitch: 262, at: 0, length: 0.18 }];
+
+  // ===== クイズ =====
+  function showQuiz() {
+    const quiz = quizzes[current];
+    answered = false;
+    questionEl.textContent = quiz.question;
+    messageEl.textContent = "";
+    choicesEl.replaceChildren();
+
+    quiz.choices.forEach((picture) => {
+      const button = document.createElement("button");
+      button.textContent = picture;
+      button.addEventListener("click", () => checkAnswer(button, picture));
+      choicesEl.append(button);
+    });
+  }
+
+  function checkAnswer(button, picture) {
+    if (answered) return; // 正解後の連打は無視する
+
+    if (picture === quizzes[current].answer) {
+      answered = true;
+      button.classList.add("correct");
+      messageEl.textContent = "⭕ せいかい！";
+      playSound(correctSound);
+      setTimeout(goNext, 1800);
+    } else {
+      messageEl.textContent = "もういちど！";
+      playSound(retrySound);
+    }
+  }
+
+  function goNext() {
+    current = current + 1;
+    if (current < quizzes.length) {
+      showQuiz();
+    } else {
+      showFinish(true);
+    }
+  }
+
+  // true なら終わりの画面、false ならクイズの画面を出す
+  function showFinish(isFinished) {
+    finishEl.hidden = !isFinished;
+    questionEl.hidden = isFinished;
+    choicesEl.hidden = isFinished;
+    messageEl.hidden = isFinished;
+  }
+
+  document.getElementById("again").addEventListener("click", () => {
+    current = 0;
+    showFinish(false);
+    showQuiz();
+  });
+
+  showQuiz();
+</script>
+</body>
+</html>
