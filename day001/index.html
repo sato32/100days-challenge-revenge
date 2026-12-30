@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>どれかな？クイズ</title>
-<meta name="claude:search" content="2歳ごろの子供と親がいっしょに遊ぶ、4つの絵から選ぶ絵合わせクイズ。「わんわんは どれ？」などの問題を親が読み、子供が大きな絵をタッチする。50問の中から毎回5問がランダムに出る。正解音つき。黄色い背景に白い大きなボタンの明るい画面。">
+<meta name="claude:search" content="2歳ごろの子供と親がいっしょに遊ぶ、4つの絵から選ぶ絵合わせクイズ。「わんわんは どれ？」などの問題を親が読み、子供が大きな絵をタッチする。50問の中から毎回5問がランダムに出る。正解音つき。1日10分遊ぶと、その日は終わりの画面になる。黄色い背景に白い大きなボタンの明るい画面。">
 <style>
   :root { color-scheme: light; }
   * { box-sizing: border-box; }
@@ -64,12 +64,12 @@
     font-size: 32px;
     font-weight: bold;
   }
-  #finish {
+  #finish, #end {
     grid-row: 1 / -1;
     align-self: center;
     text-align: center;
   }
-  #finish p { margin: 0; font-size: 110px; line-height: 1.2; }
+  #finish p, #end p { margin: 0; font-size: 110px; line-height: 1.2; }
   #again {
     margin-top: 32px;
     padding: 18px 36px;
@@ -91,6 +91,11 @@
     <p aria-hidden="true">🎉</p>
     <h1>よくできました！</h1>
     <button id="again">もういっかい</button>
+  </div>
+  <div id="end" hidden>
+    <p aria-hidden="true">🌙</p>
+    <h1>きょうは おしまい</h1>
+    <h1>また あした<br>あそぼうね</h1>
   </div>
 </main>
 
@@ -159,6 +164,7 @@
   const choicesEl = document.getElementById("choices");
   const messageEl = document.getElementById("message");
   const finishEl = document.getElementById("finish");
+  const endEl = document.getElementById("end");
 
   let quizzes = [];     // 今回出す問題（全問題から選んだ5問）
   let current = 0;      // いま何問目か（0が1問目）
@@ -202,6 +208,60 @@
   // ぽこっ（こわくない、低く短い音）
   const retrySound = [{ pitch: 262, at: 0, length: 0.18 }];
 
+  // ===== 1日の時間制限 =====
+  const limitMinutes = 10; // 1日に遊べる時間（分）
+  const extraMinutes = 1;  // 時間がきても、今の問題を最後まで解けるように待つ時間（分）
+  const storageKey = "day001-play-time";
+  let record = { date: "", seconds: 0 }; // 遊んだ日と、その日の合計の秒数
+
+  function getToday() {
+    const now = new Date();
+    return `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+  }
+
+  // ブラウザに残した記録を読む。日付が変わっていたら 0秒に戻す
+  function loadRecord() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(storageKey));
+      if (saved && Number.isFinite(saved.seconds)) record = saved;
+    } catch (error) {
+      // 記録を読めないときは、画面を開いている間だけの記録で続ける
+    }
+    if (record.date !== getToday()) record = { date: getToday(), seconds: 0 };
+  }
+
+  function saveRecord() {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(record));
+    } catch (error) {
+      // 記録を残せなくても、クイズは続けられるようにする
+    }
+  }
+
+  function isTimeUp() {
+    loadRecord();
+    return record.seconds >= limitMinutes * 60;
+  }
+
+  // 1秒ごとに呼ばれる
+  function countTime() {
+    if (document.hidden) return; // 別のアプリを見ている間や、画面を消している間は数えない
+
+    if (!endEl.hidden) {
+      if (!isTimeUp()) startGame(); // 日付が変わったので、また遊べる
+      return;
+    }
+
+    loadRecord();
+    record.seconds = record.seconds + 1;
+    saveRecord();
+
+    const isPlaying = finishEl.hidden;
+    const isOverExtra = record.seconds >= (limitMinutes + extraMinutes) * 60;
+    // 問題の途中なら、正解するか1分たつまで待つ
+    if (isTimeUp() && (!isPlaying || isOverExtra)) showScreen("end");
+  }
+
   // ===== クイズ =====
   // 全問題をまぜて、先頭から5問を取り出す（同じ問題は重ならない）
   function pickQuizzes() {
@@ -215,9 +275,13 @@
 
   // 新しい5問を選んで、1問目から始める
   function startGame() {
+    if (isTimeUp()) {
+      showScreen("end");
+      return;
+    }
     quizzes = pickQuizzes();
     current = 0;
-    showFinish(false);
+    showScreen("quiz");
     showQuiz();
   }
 
@@ -252,25 +316,31 @@
   }
 
   function goNext() {
+    if (isTimeUp()) {
+      showScreen("end");
+      return;
+    }
     current = current + 1;
     if (current < quizzes.length) {
       showQuiz();
     } else {
-      showFinish(true);
+      showScreen("finish");
     }
   }
 
-  // true なら終わりの画面、false ならクイズの画面を出す
-  function showFinish(isFinished) {
-    finishEl.hidden = !isFinished;
-    questionEl.hidden = isFinished;
-    choicesEl.hidden = isFinished;
-    messageEl.hidden = isFinished;
+  // name は "quiz"（クイズ）、"finish"（5問終わった）、"end"（きょうはおしまい）のどれか
+  function showScreen(name) {
+    questionEl.hidden = name !== "quiz";
+    choicesEl.hidden = name !== "quiz";
+    messageEl.hidden = name !== "quiz";
+    finishEl.hidden = name !== "finish";
+    endEl.hidden = name !== "end";
   }
 
   document.getElementById("again").addEventListener("click", startGame);
 
   startGame();
+  setInterval(countTime, 1000);
 </script>
 </body>
 </html>
