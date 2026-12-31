@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>脆弱性ニュース</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#ffffff, #16181d);
+    --ink: light-dark(#1b1d22, #eceef2);
+    --sub: light-dark(#5a606b, #a9b0bd);
+    --line: light-dark(#d9dce2, #353a44);
+    --link: light-dark(#0b57b0, #8ab8ff);
+    --critical: #a3123a;
+    --high: #b5480a;
+    --medium: #7a6200;
+    --low: #2f6278;
+    --unknown: #5a606b;
+  }
+  * { box-sizing: border-box; min-width: 0; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 16px/1.65 "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
+    overflow-wrap: anywhere;
+  }
+  header, main, footer { max-width: 860px; margin: 0 auto; padding: 0 16px; }
+  header { padding-top: 24px; }
+  h1 { margin: 0; font-size: 30px; line-height: 1.2; }
+  #status { margin: 6px 0 16px; color: var(--sub); font-size: 14px; }
+
+  /* 危険度の切り替えボタン。スクロールしても上に残す */
+  nav {
+    position: sticky;
+    top: 0;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+  }
+  #tabs {
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 8px 16px;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  #tabs button {
+    min-height: 56px;
+    padding: 4px;
+    border: 2px solid var(--color);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    font-size: 14px;
+    line-height: 1.3;
+    cursor: pointer;
+  }
+  #tabs button b { display: block; font-size: 20px; }
+  #tabs button[aria-pressed="true"] { background: var(--color); color: #fff; }
+  :focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+
+  article { padding: 18px 0; border-bottom: 1px solid var(--line); }
+  article h2 { margin: 6px 0; font-size: 17px; line-height: 1.5; }
+  .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; color: var(--sub); font-size: 14px; }
+  .score { padding: 1px 10px; border-radius: 6px; background: var(--color); color: #fff; font-weight: bold; }
+  .products { margin: 0; color: var(--sub); font-size: 14px; }
+  details { margin: 4px 0; }
+  summary { padding: 8px 0; cursor: pointer; }
+  details p { margin: 0 0 8px; white-space: pre-line; }
+  a { color: var(--link); }
+  article a { display: inline-block; padding: 6px 0; }
+  footer { padding-block: 24px 40px; color: var(--sub); font-size: 14px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>脆弱性ニュース</h1>
+  <p id="status" role="status">読み込んでいます…</p>
+</header>
+<nav aria-label="危険度"><div id="tabs"></div></nav>
+<main id="list"></main>
+<footer>
+  直近7日間に更新された情報です。
+  出典：<a href="https://jvndb.jvn.jp/">JVN iPedia（脆弱性対策情報データベース）</a>
+</footer>
+
+<script>
+  // 危険度の名前と、CVSS（危険度の点数）の範囲
+  const levels = [
+    { key: "critical", name: "緊急", range: "9.0〜10.0" },
+    { key: "high", name: "重要", range: "7.0〜8.9" },
+    { key: "medium", name: "警告", range: "4.0〜6.9" },
+    { key: "low", name: "注意", range: "0.1〜3.9" },
+    { key: "unknown", name: "未評価", range: "" },
+  ];
+
+  const statusEl = document.getElementById("status");
+  const tabsEl = document.getElementById("tabs");
+  const listEl = document.getElementById("list");
+
+  let items = [];            // 集めた情報の全部
+  let selected = "critical"; // 今えらんでいる危険度
+
+  // 部品を1つ作る。文字は textContent で入れるので、
+  // 集めた情報にHTMLが混ざっていても、ただの文字として表示される
+  function make(tag, text, className) {
+    const element = document.createElement(tag);
+    if (text) element.textContent = text;
+    if (className) element.className = className;
+    return element;
+  }
+
+  function formatDate(value) {
+    return new Date(value).toLocaleString("ja-JP", {
+      timeZone: "Asia/Tokyo",
+      month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit",
+    });
+  }
+
+  // えらんだ危険度の情報だけを取り出す
+  function filterItems(level) {
+    return items.filter((item) => item.severity === level);
+  }
+
+  function showTabs() {
+    tabsEl.replaceChildren();
+    levels.forEach((level) => {
+      const count = filterItems(level.key).length;
+      if (level.key === "unknown" && count === 0) return; // 未評価は、あるときだけ出す
+
+      const button = make("button", level.name);
+      button.append(make("b", String(count)));
+      button.title = level.range;
+      button.style.setProperty("--color", `var(--${level.key})`);
+      button.setAttribute("aria-pressed", String(level.key === selected));
+      button.addEventListener("click", () => {
+        selected = level.key;
+        tabsEl.querySelectorAll("button").forEach((other) => {
+          other.setAttribute("aria-pressed", String(other === button));
+        });
+        showList();
+        window.scrollTo(0, 0);
+      });
+      tabsEl.append(button);
+    });
+  }
+
+  function makeCard(item) {
+    const card = make("article");
+    card.style.setProperty("--color", `var(--${item.severity})`);
+
+    const meta = make("div", "", "meta");
+    meta.append(
+      make("span", item.score === null ? "点数なし" : item.score.toFixed(1), "score"),
+      make("span", `${formatDate(item.updated)} 更新`),
+    );
+    card.append(meta, make("h2", item.title));
+
+    if (item.products.length > 0) {
+      const rest = item.products.length - 3;
+      const names = item.products.slice(0, 3).join("、") + (rest > 0 ? ` ほか${rest}件` : "");
+      card.append(make("p", `製品：${names}`, "products"));
+    }
+
+    const details = make("details");
+    details.append(make("summary", "概要を読む"), make("p", item.summary || "概要はありません。"));
+    card.append(details);
+
+    // JVN iPedia のページだけにリンクする
+    if (item.link.startsWith("https://jvndb.jvn.jp/")) {
+      const link = make("a", "JVN iPediaで詳しく見る");
+      link.href = item.link;
+      link.target = "_blank";
+      link.rel = "noopener";
+      card.append(link);
+    }
+    return card;
+  }
+
+  function showList() {
+    const cards = filterItems(selected).map(makeCard);
+    if (cards.length === 0) cards.push(make("p", "この危険度の情報はありません。"));
+    listEl.replaceChildren(...cards);
+  }
+
+  async function start() {
+    try {
+      const response = await fetch("data.json", { cache: "no-cache" });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json();
+      items = data.items;
+      statusEl.textContent = `最後に集めた時刻：${formatDate(data.collectedAt)}（全${items.length}件）`;
+      showTabs();
+      showList();
+    } catch (error) {
+      console.error(error);
+      statusEl.textContent = "情報を読み込めませんでした。少し待ってから開き直してください。";
+    }
+  }
+
+  start();
+</script>
+</body>
+</html>

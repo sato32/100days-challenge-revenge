@@ -1,0 +1,55 @@
+# day002「脆弱性ニュース」を毎日2回更新する設定
+# （GitHubの決まりで、この場所に置かないと動かない）
+name: day002 脆弱性ニュースの更新
+
+on:
+  schedule:
+    # 時刻は世界標準時（UTC）で書く。日本時間はこれに9時間足す
+    - cron: "17 21 * * *" # 日本時間 朝6:17
+    - cron: "17 9 * * *" # 日本時間 夜6:17
+  workflow_dispatch: # 「Run workflow」ボタンでも動かせるようにする
+
+concurrency:
+  group: day002-collect # 同時に2つ動かないようにする
+
+jobs:
+  collect:
+    name: 情報を集めて保存する
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # 集めた結果をリポジトリに保存するため
+    steps:
+      - uses: actions/checkout@v7
+      - name: 集める
+        run: python3 day002/collect.py
+      - name: 保存する
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add day002/data.json
+          git commit -m "day002: 脆弱性情報を更新"
+          git pull --rebase
+          git push
+
+  publish:
+    name: 画面を公開する
+    needs: collect
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}day002/
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }} # 上で保存した最新の結果を使う
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: .
+      - id: deploy
+        uses: actions/deploy-pages@v5
